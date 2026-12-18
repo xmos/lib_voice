@@ -133,6 +133,12 @@ void agc_process_frame(agc_state_t *agc,
         }
     }
 
+    // Loss control uses the input frame power, measured here because output can be the same array
+    float_s32_t frame_power = FLOAT_S32_ZERO;
+    if (agc->config.lc_enabled) {
+        frame_power = float_s64_to_float_s32(bfp_s32_energy(&input_bfp));
+    }
+
     // Startup delay to mute the output at boot
     agc->frame_count += 1;
     if (agc->frame_count < agc->config.startup_delay) {
@@ -156,7 +162,6 @@ void agc_process_frame(agc_state_t *agc,
         }
 
         // near power is smoothed input power
-        float_s32_t frame_power = float_s64_to_float_s32(bfp_s32_energy(&input_bfp));
         agc->lc_near_power_est = float_s32_ema(agc->lc_near_power_est, frame_power, AGC_ALPHA_LC_EST_DEC);
 
         // Update the low VNR counter
@@ -229,15 +234,16 @@ void agc_process_frame(agc_state_t *agc,
         // can be applied by multiplying element-wise using the VPU.
         int32_t lc_scale[AGC_FRAME_ADVANCE];
         bfp_s32_t lc_scale_bfp;
-        bfp_s32_init(&lc_scale_bfp, lc_scale, lc_target_gain.exp, AGC_FRAME_ADVANCE, 0);
-        bfp_s32_set(&lc_scale_bfp, lc_target_gain.mant, lc_target_gain.exp);
 
-        if (float_s32_gt(lc_target_gain, agc->lc_gain)) {
-            // Add some headroom to avoid changing the exponent when gradually transitioning from
-            // previous lc_gain to lc_target_gain. Anyway, 32 bits of precision is unnecessary.
-            bfp_s32_shl(&lc_scale_bfp, &lc_scale_bfp, -8);
-            lc_scale_bfp.exp += 8;
-        }
+        // All values of the transition are between the previous lc_gain and lc_target_gain,
+        // so each one fits at the larger of their two normalised exponents.
+        exponent_t lc_scale_exp = MAX(agc->lc_gain.exp - HR_S32(agc->lc_gain.mant),
+                                      lc_target_gain.exp - HR_S32(lc_target_gain.mant));
+        bfp_s32_init(&lc_scale_bfp, lc_scale, lc_scale_exp, AGC_FRAME_ADVANCE, 0);
+        bfp_s32_set(&lc_scale_bfp, float_s32_to_s32(lc_target_gain, lc_scale_exp), lc_scale_exp);
+        // The loop below writes lc_scale directly. The larger of the two gains has no headroom at
+        // lc_scale_exp, and no value of the transition is larger.
+        lc_scale_bfp.hr = 0;
 
         for (unsigned idx = 0; idx < AGC_FRAME_ADVANCE; ++idx) {
             if (float_s32_gt(agc->lc_gain, lc_target_gain)) {
