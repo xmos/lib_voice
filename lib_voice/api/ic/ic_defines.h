@@ -39,7 +39,9 @@
  * the maximum cancellation at the cost of increased xCORE resource usage and slower
  * adaption times.
  * @ingroup ic_defines */
+#ifndef IC_FILTER_PHASES
 #define IC_FILTER_PHASES                            10 // two_mic_stereo.json
+#endif
 /** This is the delay, in samples that one of the microphone signals is delayed in order
  * for the filter to be effective. A larger number increases the delay through the filter
  * but may improve cancellation.
@@ -127,6 +129,10 @@
  * @ingroup ic_defines
  */
 #define IC_FRAME_ADVANCE 240
+
+/* The filter has to reach past the y channel delay to cancel time aligned inputs. */
+_Static_assert(IC_FILTER_PHASES * IC_FRAME_ADVANCE > IC_Y_CHANNEL_DELAY_SAMPS,
+        "IC_FILTER_PHASES is too short to cover IC_Y_CHANNEL_DELAY_SAMPS");
 
 #define IC_FRAME_OVERLAP (IC_FRAME_LENGTH - (2 * IC_FRAME_ADVANCE))
 

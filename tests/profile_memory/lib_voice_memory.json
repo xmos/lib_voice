@@ -16,7 +16,7 @@
       "program": 3884
     },
     "app_memory_aec_std_arch": {
-      "total": 186944,
+      "total": 173608,
       "stack": 135132,
       "program": 51812
     },
@@ -31,7 +31,7 @@
       "program": 54804
     },
     "app_memory_aec_alt_arch": {
-      "total": 182760,
+      "total": 169424,
       "stack": 131124,
       "program": 51636
     },

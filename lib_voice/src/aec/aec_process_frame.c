@@ -293,42 +293,51 @@ static void aec_update_ref_active_hold(aec_shared_filter_state_t *shared_state)
 #endif
 }
 
-#if defined(__xcore__) || defined(__riscv_xxcore)
+#if !(defined(__xcore__) || defined(__riscv_xxcore))
+// Host builds run the jobs of a PAR_JOBS one after another
+#define PJOB(FUNC, ARGS) FUNC ARGS
+#define PAR_JOBS(...) (__VA_ARGS__)
+#endif
 
-#define PAR_THREADS_PJOBS(FUNC, ARR, NUM_THREADS, ...)        \
-do {                                                            \
-  int _n = (NUM_THREADS);                                       \
-  if (_n < 1) _n = 1;                                           \
-  switch (_n) {                                                 \
+// Only the PAR_JOBS for up to AEC_MAX_THREADS threads are built, so the static thread count matches the schedule
+#if AEC_MAX_THREADS == 3
+#define PJOBS_CASE_3(FUNC, ARR, ...)                            \
     case 3:                                                     \
       PAR_JOBS(                                                 \
         PJOB(FUNC, ((ARR)[0], __VA_ARGS__)),                    \
         PJOB(FUNC, ((ARR)[1], __VA_ARGS__)),                    \
         PJOB(FUNC, ((ARR)[2], __VA_ARGS__))                     \
       );                                                        \
-      break;                                                    \
+      break;
+#else
+#define PJOBS_CASE_3(FUNC, ARR, ...)
+#endif
+
+#if AEC_MAX_THREADS >= 2
+#define PJOBS_CASE_2(FUNC, ARR, ...)                            \
     case 2:                                                     \
       PAR_JOBS(                                                 \
         PJOB(FUNC, ((ARR)[0], __VA_ARGS__)),                    \
         PJOB(FUNC, ((ARR)[1], __VA_ARGS__))                     \
       );                                                        \
-      break;                                                    \
-    default:                                                    \
-      PAR_JOBS(                                                 \
-        PJOB(FUNC, ((ARR)[0], __VA_ARGS__))                     \
-      );                                                        \
-      break;                                                    \
-  }                                                             \
-} while (0)
-
+      break;
 #else
+#define PJOBS_CASE_2(FUNC, ARR, ...)
+#endif
 
 #define PAR_THREADS_PJOBS(FUNC, ARR, NUM_THREADS, ...)        \
 do {                                                            \
-  FUNC((ARR)[0], __VA_ARGS__);                                 \
+  switch (NUM_THREADS) {                                        \
+    PJOBS_CASE_3(FUNC, ARR, __VA_ARGS__)                        \
+    PJOBS_CASE_2(FUNC, ARR, __VA_ARGS__)                        \
+    case 1:                                                     \
+      FUNC((ARR)[0], __VA_ARGS__);                              \
+      break;                                                    \
+    default: /* below 1 or above AEC_MAX_THREADS */             \
+      xassert(0);                                               \
+      break;                                                    \
+  }                                                             \
 } while (0)
-
-#endif
 
 /* This is an example of processing one frame of data through the AEC pipeline stage. This example
  * demonstrates distributing AEC functions across 2 cores in parallel using lib_xcore PAR functionality.
