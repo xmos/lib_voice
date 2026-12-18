@@ -27,7 +27,9 @@
  * 
  * @ingroup adec_defines
  */
+#ifndef ADEC_DE_DELAY_MS
 #define ADEC_DE_DELAY_MS                        150
+#endif
 
 
 /**
@@ -87,5 +89,7 @@ _Static_assert(ADEC_DE_DELAY_SAMPS <= ADEC_DE_MODE_MAIN_FILTER_PHASES * AEC_FRAM
         "The delay estimation filter is shorter than the delay range ADEC searches, so the delay "
         "ADEC applies at the start of a cycle would push the echo past the end of the filter. "
         "Increase ADEC_DE_MODE_MAIN_FILTER_PHASES or reduce ADEC_DE_DELAY_MS");
+/* The stage1 delay buffer is ADEC_DE_DELAY_SAMPS long and indexed modulo its length. */
+_Static_assert(ADEC_DE_DELAY_SAMPS >= 1, "ADEC_DE_DELAY_MS must be positive");
 
 #endif
