@@ -1,6 +1,15 @@
 lib_voice change log
 ====================
 
+UNRELEASED
+----------
+
+  * FIXED: AGC loss control gain saturating when ramping down to a lower target,
+    which applied most of the reduction in a single sample
+  * FIXED: AGC loss control measuring the frame power after the gain was
+    applied when `agc_process_frame()` runs in place, which made its near-end
+    activity detection wrong
+
 2.0.0
 -----
 
