@@ -100,7 +100,8 @@ def create_task_distribution():
         num_threads = int(threads)
         fp_cfg_h.write(autogen_message + '\n')
         # voice_conf.h is included before this header, so check any value it sets matches the schedule config
-        cfg_defines = [("AEC_MAX_Y_CHANNELS", max_y_channels),
+        cfg_defines = [("AEC_MAX_THREADS", threads),
+                       ("AEC_MAX_Y_CHANNELS", max_y_channels),
                        ("AEC_MAX_X_CHANNELS", max_x_channels),
                        ("AEC_MAIN_FILTER_PHASES", main_filter_phases),
                        ("AEC_SHADOW_FILTER_PHASES", shadow_filter_phases)]

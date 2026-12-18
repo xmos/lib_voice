@@ -34,7 +34,7 @@ void aec_init(
     )
 {
     xassert(tdist);
-    xassert(tdist->thread_count <= 3); // hardcoded in PAR_THREADS_PJOBS macro
+    xassert(tdist->thread_count <= AEC_MAX_THREADS); // most threads PAR_THREADS_PJOBS is built for
     aec_assert_config_supported(num_y_channels, num_x_channels, num_main_filter_phases,
             num_shadow_filter_phases);
 

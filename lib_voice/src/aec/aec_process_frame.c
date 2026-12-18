@@ -293,7 +293,8 @@ static void aec_update_ref_active_hold(aec_shared_filter_state_t *shared_state)
 #endif
 }
 
-#if defined(__xcore__) || defined(__riscv_xxcore)
+// Only the PAR_JOBS for up to AEC_MAX_THREADS threads are built, so the static thread count matches the schedule
+#if (defined(__xcore__) || defined(__riscv_xxcore)) && (AEC_MAX_THREADS >= 3)
 
 #define PAR_THREADS_PJOBS(FUNC, ARR, NUM_THREADS, ...)        \
 do {                                                            \
@@ -318,6 +319,20 @@ do {                                                            \
         PJOB(FUNC, ((ARR)[0], __VA_ARGS__))                     \
       );                                                        \
       break;                                                    \
+  }                                                             \
+} while (0)
+
+#elif (defined(__xcore__) || defined(__riscv_xxcore)) && (AEC_MAX_THREADS == 2)
+
+#define PAR_THREADS_PJOBS(FUNC, ARR, NUM_THREADS, ...)        \
+do {                                                            \
+  if ((NUM_THREADS) >= 2) {                                     \
+    PAR_JOBS(                                                   \
+      PJOB(FUNC, ((ARR)[0], __VA_ARGS__)),                      \
+      PJOB(FUNC, ((ARR)[1], __VA_ARGS__))                       \
+    );                                                          \
+  } else {                                                      \
+    FUNC((ARR)[0], __VA_ARGS__);                                \
   }                                                             \
 } while (0)
 
