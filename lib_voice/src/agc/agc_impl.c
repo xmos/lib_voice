@@ -36,25 +36,42 @@ agc_meta_data_t agc_meta_data_init()
     return md;
 }
 
-// Returns the soft-clipped mantissa in terms of the original exponent
-static int32_t apply_soft_clipping(int32_t mant, exponent_t exp)
+// Soft clips the frame and converts it to FRAME_EXP. A sample x with |x| >= 0.5 becomes
+// sign(x) * (1 - 0.25 / |x|); other samples are only converted.
+static void apply_soft_clipping(bfp_s32_t *frame)
 {
-    float_s32_t sample = {mant, exp};
-    float_s32_t sample_abs = float_s32_abs(sample);
+    const exponent_t exp = frame->exp;
 
-    if (float_s32_gt(AGC_SOFT_CLIPPING_THRESH, sample_abs)) {
-        return mant;
+    // No sample can reach 0.5 when 2^(exp + 31 - hr) <= 0.5
+    if (exp + 31 - (exponent_t)frame->hr < 0) {
+        bfp_s32_use_exponent(frame, FRAME_EXP);
+        return;
     }
 
-    // Division by zero is not possible after the absolute value test against AGC_SOFT_CLIPPING_THRESH
-    float_s32_t sample_limit = float_s32_div(AGC_SOFT_CLIPPING_NUMERATOR, sample_abs);
-    sample_limit = float_s32_sub(FLOAT_S32_ONE, sample_limit);
-
-    if (0 > mant) {
-        sample_limit.mant = -sample_limit.mant;
+    // From here exp >= FRAME_EXP. thresh is 0.5 as a mantissa. When exp >= 0 only a zero sample
+    // is below 0.5, so thresh is 1 and no shift is needed.
+    int32_t thresh = float_s32_to_s32(AGC_SOFT_CLIPPING_THRESH, exp);
+    left_shift_t shl = exp - FRAME_EXP;
+    if (thresh == 0) {
+        thresh = 1;
+        shl = 0;
     }
 
-    return float_s32_to_s32(sample_limit, exp);
+    for (unsigned idx = 0; idx < frame->length; ++idx) {
+        const int32_t mant = frame->data[idx];
+        if (mant > -thresh && mant < thresh) {
+            // Below 0.5 the shifted sample fits in 31 bits; shift unsigned to keep it defined in C
+            frame->data[idx] = (int32_t)((uint32_t)mant << shl);
+        } else {
+            // 0.25 / |x| is at most 0.5, so it converts to FRAME_EXP without saturation
+            float_s32_t sample_abs = float_s32_abs((float_s32_t){mant, exp});
+            float_s32_t reduction = float_s32_div(AGC_SOFT_CLIPPING_NUMERATOR, sample_abs);
+            int32_t clipped = INT32_MAX - float_s32_to_s32(reduction, FRAME_EXP);
+            frame->data[idx] = (mant < 0) ? -clipped : clipped;
+        }
+    }
+    frame->exp = FRAME_EXP;
+    bfp_s32_headroom(frame);
 }
 
 void agc_process_frame(agc_state_t *agc,
@@ -267,10 +284,8 @@ void agc_process_frame(agc_state_t *agc,
     }
 
     if (agc->config.soft_clipping) {
-        for (unsigned idx = 0; idx < AGC_FRAME_ADVANCE; ++idx) {
-            output[idx] = apply_soft_clipping(output[idx], output_bfp.exp);
-        }
+        apply_soft_clipping(&output_bfp);
+    } else {
+        bfp_s32_use_exponent(&output_bfp, FRAME_EXP);
     }
-
-    bfp_s32_use_exponent(&output_bfp, FRAME_EXP);
 }
