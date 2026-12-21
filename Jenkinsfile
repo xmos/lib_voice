@@ -326,8 +326,10 @@ pipeline {
                 }
                 dir("${REPO}/examples") {
                   withVenv {
-                    // will use TOOLS_VERSION which is valid for an xs3a build
-                    xcoreBuild(archiveBins: false, buildDir: "build_xs3a")
+                    // setting TOOLS_VERSION to be the xs3a tools
+                    withEnv(["TOOLS_VERSION=${params.TOOLS_VERSION}"]) {
+                      xcoreBuild(archiveBins: false, buildDir: "build_xs3a")
+                    }
                     // setting TOOLS_VERSION to be the vx4b tools
                     withEnv(["TOOLS_VERSION=${params.TOOLS_VX4_VERSION}"]) {
                       xcoreBuild(archiveBins: false, buildDir: "build_vx4b", cmakeOpts: "-DAPP_HW_TARGET=XK-EVK-XU416", jobs: 8)
@@ -450,9 +452,11 @@ pipeline {
                   dir("${env.REPO}") {
                     withTools(params.TOOLS_VERSION) {
                       withVenv {
-                        dir("tests") {
-                          xcoreBuild(buildDir: "build_xs3", archiveBins: false, cmakeOpts: speedupOpt(), jobs: 8)
-                          stash name: 'build_xs3', includes: '**/bin/**/*.xe, build_xs3/lib_vnr/vnr_unit_tests/src.autogen/vnr_model/trained_model_xcore.tflite'
+                        withEnv(["TOOLS_VERSION=${params.TOOLS_VERSION}"]) {
+                          dir("tests") {
+                            xcoreBuild(buildDir: "build_xs3", archiveBins: false, cmakeOpts: speedupOpt(), jobs: 8)
+                            stash name: 'build_xs3', includes: '**/bin/**/*.xe, build_xs3/lib_vnr/vnr_unit_tests/src.autogen/vnr_model/trained_model_xcore.tflite'
+                          }
                         }
                       }
                     }
