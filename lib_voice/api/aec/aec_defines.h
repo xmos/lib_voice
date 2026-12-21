@@ -69,6 +69,15 @@
 #define AEC_MAX_Y_CHANNELS (2)
 #endif
 
+/** @brief Maximum number of hardware threads the AEC schedule uses, 1 to 3. Set from AEC_SCHEDULE_CONFIG; it
+ * limits the PAR_JOBS that the AEC builds, so the static thread count matches the schedule.
+ *
+ * @ingroup aec_defines
+ */
+#ifndef AEC_MAX_THREADS
+#define AEC_MAX_THREADS (3)
+#endif
+
 /** @brief Maximum number of reference (X) input channels at compile time.
  *
  * Reference input is a copy of the device’s loudspeaker output used by the AEC
@@ -168,6 +177,10 @@ _Static_assert(AEC_SHADOW_FILTER_PHASES <= AEC_MAIN_FILTER_PHASES,
  * @ingroup aec_defines
  */
 #define AEC_LIB_MAX_THREADS (3)
+
+/* PAR_THREADS_PJOBS is only built for 1 to AEC_LIB_MAX_THREADS threads. */
+_Static_assert(AEC_MAX_THREADS >= 1 && AEC_MAX_THREADS <= AEC_LIB_MAX_THREADS,
+        "AEC_MAX_THREADS must be between 1 and AEC_LIB_MAX_THREADS");
 
 /** @brief Time in seconds the reference active flag is held after the reference goes inactive.
  *
