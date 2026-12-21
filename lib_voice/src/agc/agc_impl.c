@@ -36,25 +36,40 @@ agc_meta_data_t agc_meta_data_init()
     return md;
 }
 
-// Returns the soft-clipped sample as a mantissa with exponent FRAME_EXP
-static int32_t apply_soft_clipping(int32_t mant, exponent_t exp)
+// Soft clips the frame and converts it to FRAME_EXP. A sample x with |x| >= 0.5 becomes
+// sign(x) * (1 - 0.25 / |x|); other samples are only converted.
+static void apply_soft_clipping(bfp_s32_t *frame)
 {
-    float_s32_t sample = {mant, exp};
-    float_s32_t sample_abs = float_s32_abs(sample);
+    const exponent_t exp = frame->exp;
 
-    if (float_s32_gt(AGC_SOFT_CLIPPING_THRESH, sample_abs)) {
-        return float_s32_to_s32(sample, FRAME_EXP);
+    // No sample can reach 0.5 when 2^(exp + 31 - hr) <= 0.5
+    if (exp + 31 - (exponent_t)frame->hr < 0) {
+        bfp_s32_use_exponent(frame, FRAME_EXP);
+        return;
     }
 
-    // Division by zero is not possible after the absolute value test against AGC_SOFT_CLIPPING_THRESH
-    float_s32_t sample_limit = float_s32_div(AGC_SOFT_CLIPPING_NUMERATOR, sample_abs);
-    sample_limit = float_s32_sub(FLOAT_S32_ONE, sample_limit);
-
-    if (0 > mant) {
-        sample_limit.mant = -sample_limit.mant;
+    // From here exp >= FRAME_EXP. thresh is 0.5 as a mantissa; when exp >= 0 only a zero sample
+    // is below 0.5, so thresh is at least 1.
+    int32_t thresh = float_s32_to_s32(AGC_SOFT_CLIPPING_THRESH, exp);
+    if (thresh == 0) {
+        thresh = 1;
     }
+    const left_shift_t shl = exp - FRAME_EXP;
 
-    return float_s32_to_s32(sample_limit, FRAME_EXP);
+    for (unsigned idx = 0; idx < frame->length; ++idx) {
+        const int32_t mant = frame->data[idx];
+        if (mant > -thresh && mant < thresh) {
+            frame->data[idx] = mant << shl;
+        } else {
+            // 0.25 / |x| is at most 0.5, so it converts to FRAME_EXP without saturation
+            float_s32_t sample_abs = float_s32_abs((float_s32_t){mant, exp});
+            float_s32_t reduction = float_s32_div(AGC_SOFT_CLIPPING_NUMERATOR, sample_abs);
+            int32_t clipped = INT32_MAX - float_s32_to_s32(reduction, FRAME_EXP);
+            frame->data[idx] = (mant < 0) ? -clipped : clipped;
+        }
+    }
+    frame->exp = FRAME_EXP;
+    bfp_s32_headroom(frame);
 }
 
 void agc_process_frame(agc_state_t *agc,
@@ -266,21 +281,8 @@ void agc_process_frame(agc_state_t *agc,
         bfp_s32_mul(&output_bfp, &output_bfp, &lc_scale_bfp);
     }
 
-    // Soft clipping writes the output at FRAME_EXP. It is skipped when the headroom limits every
-    // sample to at most 0.5, i.e. 2^(exp + 31 - hr) <= 0.5, which also makes exp >= FRAME_EXP below.
-    if (agc->config.soft_clipping && (output_bfp.exp + 31 - (exponent_t)output_bfp.hr) >= 0) {
-        // Samples with a magnitude below thresh are below 0.5 and only need the left shift.
-        // When exp >= 0, thresh is 0 and every sample goes to apply_soft_clipping().
-        const int32_t thresh = float_s32_to_s32(AGC_SOFT_CLIPPING_THRESH, output_bfp.exp);
-        const left_shift_t shl = output_bfp.exp - FRAME_EXP;
-        for (unsigned idx = 0; idx < AGC_FRAME_ADVANCE; ++idx) {
-            const int32_t sample = output[idx];
-            if (sample >= thresh || sample <= -thresh) {
-                output[idx] = apply_soft_clipping(sample, output_bfp.exp);
-            } else {
-                output[idx] = sample << shl;
-            }
-        }
+    if (agc->config.soft_clipping) {
+        apply_soft_clipping(&output_bfp);
     } else {
         bfp_s32_use_exponent(&output_bfp, FRAME_EXP);
     }
