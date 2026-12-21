@@ -36,14 +36,14 @@ agc_meta_data_t agc_meta_data_init()
     return md;
 }
 
-// Returns the soft-clipped mantissa in terms of the original exponent
+// Returns the soft-clipped sample as a mantissa with exponent FRAME_EXP
 static int32_t apply_soft_clipping(int32_t mant, exponent_t exp)
 {
     float_s32_t sample = {mant, exp};
     float_s32_t sample_abs = float_s32_abs(sample);
 
     if (float_s32_gt(AGC_SOFT_CLIPPING_THRESH, sample_abs)) {
-        return mant;
+        return float_s32_to_s32(sample, FRAME_EXP);
     }
 
     // Division by zero is not possible after the absolute value test against AGC_SOFT_CLIPPING_THRESH
@@ -54,7 +54,7 @@ static int32_t apply_soft_clipping(int32_t mant, exponent_t exp)
         sample_limit.mant = -sample_limit.mant;
     }
 
-    return float_s32_to_s32(sample_limit, exp);
+    return float_s32_to_s32(sample_limit, FRAME_EXP);
 }
 
 void agc_process_frame(agc_state_t *agc,
@@ -266,11 +266,22 @@ void agc_process_frame(agc_state_t *agc,
         bfp_s32_mul(&output_bfp, &output_bfp, &lc_scale_bfp);
     }
 
-    if (agc->config.soft_clipping) {
+    // Soft clipping writes the output at FRAME_EXP. It is skipped when the headroom limits every
+    // sample to at most 0.5, i.e. 2^(exp + 31 - hr) <= 0.5, which also makes exp >= FRAME_EXP below.
+    if (agc->config.soft_clipping && (output_bfp.exp + 31 - (exponent_t)output_bfp.hr) >= 0) {
+        // Samples with a magnitude below thresh are below 0.5 and only need the left shift.
+        // When exp >= 0, thresh is 0 and every sample goes to apply_soft_clipping().
+        const int32_t thresh = float_s32_to_s32(AGC_SOFT_CLIPPING_THRESH, output_bfp.exp);
+        const left_shift_t shl = output_bfp.exp - FRAME_EXP;
         for (unsigned idx = 0; idx < AGC_FRAME_ADVANCE; ++idx) {
-            output[idx] = apply_soft_clipping(output[idx], output_bfp.exp);
+            const int32_t sample = output[idx];
+            if (sample >= thresh || sample <= -thresh) {
+                output[idx] = apply_soft_clipping(sample, output_bfp.exp);
+            } else {
+                output[idx] = sample << shl;
+            }
         }
+    } else {
+        bfp_s32_use_exponent(&output_bfp, FRAME_EXP);
     }
-
-    bfp_s32_use_exponent(&output_bfp, FRAME_EXP);
 }

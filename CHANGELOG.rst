@@ -9,6 +9,9 @@ UNRELEASED
   * FIXED: AGC loss control measuring the frame power after the gain was
     applied when `agc_process_frame()` runs in place, which made its near-end
     activity detection wrong
+  * CHANGED: AGC soft clipping writes its output directly at the output
+    exponent, and is skipped for frames whose headroom keeps every sample below
+    the threshold
 
 2.0.0
 -----
