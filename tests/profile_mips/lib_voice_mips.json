@@ -5,7 +5,7 @@
     "app_mips_aec_alt_arch_2threads": 27.24,
     "app_mips_aec_std_arch_1thread": 55.76,
     "app_mips_aec_std_arch_2threads": 35.63,
-    "app_mips_agc": 3.61,
+    "app_mips_agc": 2.47,
     "app_mips_ic": 11.54,
     "app_mips_ns": 5.18,
     "app_mips_vnr": 1.40
