@@ -53,8 +53,6 @@ void ic_frame_init(
         bfp_s32_headroom(&state->y_bfp[ch]);
 
         /* Update previous samples */
-        // Save a copy of the first 240 samples of prev_y_bfp that are about to get overwritten, in case it's needed in ic_reset_filter() to recreate the original 512 samples time-domain frame.
-        vpu_memcpy(&state->y_prev_samples_copy[ch][0], &state->prev_y_bfp[ch].data[0], IC_FRAME_ADVANCE*sizeof(int32_t));
         // Copy the last 32 samples to the beginning
         vpu_memcpy(state->prev_y_bfp[ch].data, &state->prev_y_bfp[ch].data[IC_FRAME_ADVANCE], (IC_FRAME_LENGTH-(2*IC_FRAME_ADVANCE))*sizeof(int32_t));
         // Copy current frame to previous
@@ -319,8 +317,8 @@ void ic_mu_control_system(ic_state_t * state, float_s32_t vnr){
     //printf("MU: %ld %ld\n", (long)state->mu[0][0].mant, (long)state->mu[0][0].exp);
 }
 
-// Reset adaptive components and output an unprocessed frame
-void ic_reset_filter(ic_state_t *state, int32_t output[IC_FRAME_ADVANCE]){
+// Reset adaptive components and replace the error with the unprocessed y frame
+void ic_reset_filter(ic_state_t *state){
 
     for(unsigned ch=0; ch<IC_Y_CHANNELS; ch++) {
         bfp_s16_t *h_hat = state->h_hat_bfp[ch];
@@ -330,16 +328,11 @@ void ic_reset_filter(ic_state_t *state, int32_t output[IC_FRAME_ADVANCE]){
     for(unsigned ch = 0; ch < IC_X_CHANNELS; ch ++){
         bfp_s32_set(&state->sigma_XX_bfp[ch], 0, zero_exp);
     }
-    // Getting unproccessed y frame from state->y_prev_samples_copy[ch] and state->prev_y_bfp[ch].data
+    // prev_y_bfp holds the last 272 samples of the y frame. ic_create_output() zeroes the first 240.
     for(unsigned ch=0; ch<IC_Y_CHANNELS; ch++) {
-        int32_t DWORD_ALIGNED buff[IC_FRAME_LENGTH];
-        vpu_memcpy(&buff[0], &state->y_prev_samples_copy[ch][0], IC_FRAME_ADVANCE*sizeof(int32_t));
-        vpu_memcpy(&buff[IC_FRAME_ADVANCE], &state->prev_y_bfp[ch].data[0], (IC_FRAME_LENGTH - IC_FRAME_ADVANCE)*sizeof(int32_t));
-        const exponent_t init_exp = -31;
-        bfp_s32_t y, out;
-        bfp_s32_init(&y, buff, init_exp, IC_FRAME_LENGTH, 1);
-        bfp_s32_init(&out, output, init_exp, IC_FRAME_ADVANCE, 0);
-        aec_priv_create_output(&out, &state->overlap_bfp[ch], &y);
+        vpu_memcpy(&state->error_bfp[ch].data[IC_FRAME_ADVANCE], state->prev_y_bfp[ch].data, (IC_FRAME_LENGTH - IC_FRAME_ADVANCE)*sizeof(int32_t));
+        state->error_bfp[ch].exp = state->prev_y_bfp[ch].exp;
+        state->error_bfp[ch].hr = state->prev_y_bfp[ch].hr;
     }
 }
 
