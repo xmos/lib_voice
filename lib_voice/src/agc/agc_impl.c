@@ -48,18 +48,20 @@ static void apply_soft_clipping(bfp_s32_t *frame)
         return;
     }
 
-    // From here exp >= FRAME_EXP. thresh is 0.5 as a mantissa; when exp >= 0 only a zero sample
-    // is below 0.5, so thresh is at least 1.
+    // From here exp >= FRAME_EXP. thresh is 0.5 as a mantissa. When exp >= 0 only a zero sample
+    // is below 0.5, so thresh is 1 and no shift is needed.
     int32_t thresh = float_s32_to_s32(AGC_SOFT_CLIPPING_THRESH, exp);
+    left_shift_t shl = exp - FRAME_EXP;
     if (thresh == 0) {
         thresh = 1;
+        shl = 0;
     }
-    const left_shift_t shl = exp - FRAME_EXP;
 
     for (unsigned idx = 0; idx < frame->length; ++idx) {
         const int32_t mant = frame->data[idx];
         if (mant > -thresh && mant < thresh) {
-            frame->data[idx] = mant << shl;
+            // Below 0.5 the shifted sample fits in 31 bits; shift unsigned to keep it defined in C
+            frame->data[idx] = (int32_t)((uint32_t)mant << shl);
         } else {
             // 0.25 / |x| is at most 0.5, so it converts to FRAME_EXP without saturation
             float_s32_t sample_abs = float_s32_abs((float_s32_t){mant, exp});
