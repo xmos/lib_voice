@@ -207,15 +207,18 @@ void ic_filter(
     // Note the model supports noise minimisation but we have not ported this
     // as it has not been found to aid ASR performance
 
-    // Calculate output td ema energy from the output samples of the error, before windowing
-    ic_update_td_ema_energy(&ad_state->output_energy, &state->error_bfp[0], IC_FRAME_ADVANCE,
-                            IC_FRAME_ADVANCE, ad_config->energy_alpha_q30);
+    // While bypassed the output energy, fast ratio and filter are held, so leaving bypass cannot trigger a reset
+    if(!state->config_params.bypass) {
+        // Calculate output td ema energy from the output samples of the error, before windowing
+        ic_update_td_ema_energy(&ad_state->output_energy, &state->error_bfp[0], IC_FRAME_ADVANCE,
+                                IC_FRAME_ADVANCE, ad_config->energy_alpha_q30);
 
-    ic_calc_fast_ratio(ad_state);
+        ic_calc_fast_ratio(ad_state);
 
-    // If the output is louder than the input, reset the filter and replace the error with the input
-    if((float_s32_gt(ad_state->fast_ratio, ad_config->fast_ratio_threshold))&&(ad_config->adaption_config == IC_ADAPTION_AUTO)){
-        ic_reset_filter(state);
+        // If the output is louder than the input, reset the filter and replace the error with the input
+        if((float_s32_gt(ad_state->fast_ratio, ad_config->fast_ratio_threshold))&&(ad_config->adaption_config == IC_ADAPTION_AUTO)){
+            ic_reset_filter(state);
+        }
     }
 
     // Window error. Calculate output
