@@ -94,8 +94,8 @@ void ic_compute_T(
         unsigned y_ch,
         unsigned x_ch);
 
-// Clear coefficients to zero
-void ic_reset_filter(ic_state_t *state, int32_t output[IC_FRAME_ADVANCE]);
+// Clear coefficients to zero and replace the error with the unprocessed y frame
+void ic_reset_filter(ic_state_t *state);
 
 // Leak h_hat to forget adaption
 void ic_apply_leakage(

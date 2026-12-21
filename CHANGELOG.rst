@@ -9,6 +9,10 @@ UNRELEASED
   * FIXED: AGC loss control measuring the frame power after the gain was
     applied when `agc_process_frame()` runs in place, which made its near-end
     activity detection wrong
+  * FIXED: IC filter reset frames adding the overlap of the next frame to the
+    first 32 output samples, and adapting with the error of the reset filter.
+    The fast ratio is now measured on the error before windowing and a reset
+    replaces the error with the input, as the Python model does
 
 2.0.0
 -----
